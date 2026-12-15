@@ -16,6 +16,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Transport
+    |--------------------------------------------------------------------------
+    |
+    | "ssh": the client tools run on the server that hosts the source database.
+    | "direct": they run on this machine and connect to the database itself
+    | (over a VPN, for example), so no SSH host is needed.
+    |
+    */
+    'transport' => env('SNAPSHOT_TRANSPORT', 'ssh'),
+
+    /*
+    |--------------------------------------------------------------------------
     | SSH connection to the server that hosts the source database
     |--------------------------------------------------------------------------
     */
@@ -34,7 +46,8 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Source database, as seen from the SSH server
+    | Source database, as seen from the SSH server (or from this machine
+    | with the direct transport)
     |--------------------------------------------------------------------------
     |
     | The password is sent over the SSH session's stdin and exported in the
@@ -51,6 +64,7 @@ return [
         'database' => env('SNAPSHOT_REMOTE_DB_DATABASE'),
 
         // Prepended to the dump command on the server to keep the load off production.
+        // Not used with the direct transport, where the dump client runs on this machine.
         'nice' => env('SNAPSHOT_REMOTE_NICE', 'nice -n 19 ionice -c3'),
     ],
 

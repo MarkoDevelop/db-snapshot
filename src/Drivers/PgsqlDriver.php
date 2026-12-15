@@ -25,7 +25,7 @@ use Overthink\DbSnapshot\Profile\ColumnRule;
 class PgsqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelations, RetriesConflictingImports
 {
     /**
-     * @param  array{host?: ?string, user?: ?string, port?: int, key?: ?string, options?: list<string>}  $ssh
+     * @param  array{host?: ?string, user?: ?string, port?: int, key?: ?string, options?: list<string>, transport?: ?string}  $ssh
      * @param  array{host?: ?string, port?: ?int, username?: ?string, password?: ?string, database?: ?string, nice?: ?string}  $remote
      * @param  list<string>  $dumpOptions  extra pg_dump options
      */

@@ -29,10 +29,20 @@ class DriverManager extends Manager
         return array_values(array_unique(['mysql', 'pgsql', ...array_keys($this->customCreators)]));
     }
 
+    /**
+     * The SSH settings plus the transport, which decides whether SSH is used at all.
+     *
+     * @return array<string, mixed>
+     */
+    protected function connectionConfig(): array
+    {
+        return [...$this->config->get('db-snapshot.ssh', []), 'transport' => $this->config->get('db-snapshot.transport', 'ssh')];
+    }
+
     protected function createMysqlDriver(): MysqlDriver
     {
         return new MysqlDriver(
-            $this->config->get('db-snapshot.ssh', []),
+            $this->connectionConfig(),
             $this->config->get('db-snapshot.remote', []),
             $this->config->get('db-snapshot.drivers.mysql.dump_options', []),
             $this->config->get('db-snapshot.drivers.mysql.skip_gtid_purged', 'auto'),
@@ -42,7 +52,7 @@ class DriverManager extends Manager
     protected function createPgsqlDriver(): PgsqlDriver
     {
         return new PgsqlDriver(
-            $this->config->get('db-snapshot.ssh', []),
+            $this->connectionConfig(),
             $this->config->get('db-snapshot.remote', []),
             $this->config->get('db-snapshot.drivers.pgsql.schema', 'public'),
             $this->config->get('db-snapshot.drivers.pgsql.dump_options', []),

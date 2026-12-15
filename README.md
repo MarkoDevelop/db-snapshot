@@ -46,6 +46,7 @@ On the server the package only ever runs read-only queries against the schema ca
 - PHP `^8.3`, Laravel `^11.0 || ^12.0 || ^13.0`
 - Locally (where artisan runs): `ssh`, `bash`, `gzip`, and the database client (`mysql`, or `psql` and `sed` for pgsql)
 - On the server: `bash`, `gzip`, and the dump tools (`mysqldump`, or `pg_dump` and `psql` for pgsql)
+- With the [direct transport](#direct-connection) there's no SSH and nothing on the server: the dump tools run locally instead
 
 ## Installation
 
@@ -59,6 +60,7 @@ Running artisan inside Docker? Read [Running in Docker](#running-in-docker) firs
 `php artisan snapshot` asks for the connection and writes it to `.env`. To set it up by hand instead:
 
 ```dotenv
+SNAPSHOT_TRANSPORT=ssh               # or "direct", see Direct connection
 SNAPSHOT_SSH_HOST=203.0.113.10
 SNAPSHOT_SSH_USER=deploy
 SNAPSHOT_SSH_PORT=22
@@ -368,6 +370,26 @@ SNAPSHOT_DRIVER=sqlsrv
 ```
 
 `MysqlDriver` is the reference implementation. Two contracts are optional: `AnonymizesColumns` for [anonymizing](#anonymizing-personal-data), and `FollowsRelations` (foreign keys, indexed columns and the `IN (SELECT …)` condition) for `follow` rules.
+
+## Direct connection
+
+When this machine can reach the database itself (over a VPN or a private network) and there is no SSH host in front of it, skip SSH:
+
+```dotenv
+SNAPSHOT_TRANSPORT=direct
+SNAPSHOT_REMOTE_DB_HOST=10.11.0.2     # the database as this machine sees it
+SNAPSHOT_REMOTE_DB_USERNAME=readonly
+SNAPSHOT_REMOTE_DB_PASSWORD=
+SNAPSHOT_REMOTE_DB_DATABASE=production
+```
+
+The `SNAPSHOT_SSH_*` settings are then ignored, and `php artisan snapshot` doesn't ask for them.
+
+- Everything the server ran now runs here, so this machine needs `bash`, `gzip` and the dump tools too (`mysqldump`, or `pg_dump` and `psql`). Use a dump tool at least as new as the server.
+- The mysql driver checks whether the *local* `mysqldump` is MariaDB's (for the GTID option), since that's the one that runs.
+- `SNAPSHOT_REMOTE_NICE` isn't used: `nice` would only slow down the local client, not the server.
+- Rows cross the network without SSH's encryption or compression. The mysql driver adds `--compress`. Use a VPN or TLS for the connection itself, and a read-only database user.
+- Anonymizing still happens in the `SELECT` on the server, so personal data never reaches this machine's disk. The database user can still read it, though.
 
 ## Running in Docker
 
