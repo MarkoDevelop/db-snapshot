@@ -206,6 +206,7 @@ With it on, columns can be replaced while the dump runs on the server, so real n
 | `fixed` | the same value for every row, e.g. one known password hash so everyone can log in |
 | `null` / `empty` | `NULL` / `''` |
 
+- `email`, `hash` and `template` leave empty strings empty, so code that checks whether a column is filled in behaves the same as on the server.
 - `{hash}` is a salted SHA-256 of the original value, so the same email becomes the same fake in every row and table: joins, duplicates and unique indexes keep working.
 - Set `SNAPSHOT_ANONYMIZE_SALT` to get the same fakes in every snapshot. Without it, a random salt is used per pull.
 - Results are cut to the column's length.

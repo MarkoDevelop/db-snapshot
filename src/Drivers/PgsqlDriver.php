@@ -259,7 +259,11 @@ class PgsqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelatio
             $expression = "left({$expression}, {$column->maxLength})";
         }
 
-        return $rule->strategy === AnonymizeStrategy::Null ? $expression : "CASE WHEN {$value} IS NULL THEN NULL ELSE {$expression} END";
+        return match ($rule->strategy) {
+            AnonymizeStrategy::Null => $expression,
+            AnonymizeStrategy::Email, AnonymizeStrategy::Hash, AnonymizeStrategy::Template => "CASE WHEN {$value} IS NULL THEN NULL WHEN {$value}::text = '' THEN '' ELSE {$expression} END",
+            default => "CASE WHEN {$value} IS NULL THEN NULL ELSE {$expression} END",
+        };
     }
 
     public function dumpAnonymizedTableCommand(string $table, ?string $where, string $file, array $columns, array $expressions): string
