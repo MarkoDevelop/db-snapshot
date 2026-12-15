@@ -136,3 +136,25 @@ it('counts finished dumps', function () {
         ->expectsOutputToContain('2/2')
         ->assertSuccessful();
 });
+
+it('runs the client tools on this machine with the direct transport', function () {
+    Process::preventStrayProcesses();
+    Process::fake([
+        '*information_schema.TABLES*' => Process::result("orders\tBASE TABLE\t10\t1000\t0"),
+        '*mysqldump --version*' => Process::result('mysqldump  Ver 8.4.8 for Linux'),
+        '*' => Process::result(),
+    ]);
+    config()->set('db-snapshot.transport', 'direct');
+    config()->set('db-snapshot.ssh', ['host' => null]);
+    config()->set('db-snapshot.remote.host', '10.11.0.2');
+    config()->set('db-snapshot.remote.nice', 'nice -n 19');
+    (new Profile('default'))->save($this->workspace.'/profiles');
+    (new Analysis('production', now()->toImmutable(), []))->save($this->workspace.'/analysis.json');
+
+    $this->artisan('snapshot:pull', ['--no-interaction' => true])->assertSuccessful();
+
+    Process::assertRan(fn ($process) => str_contains(commandLine($process), 'mysqldump') && str_contains(commandLine($process), "'--host=10.11.0.2'"));
+    Process::assertDidntRun(fn ($process) => str_starts_with(commandLine($process), "'ssh'"));
+    Process::assertRan(fn ($process) => str_contains(commandLine($process), "'--compression-algorithms=zlib'"));
+    Process::assertDidntRun(fn ($process) => str_contains(commandLine($process), 'nice -n 19'));
+});

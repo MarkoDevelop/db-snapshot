@@ -5,19 +5,22 @@ namespace Overthink\DbSnapshot\Drivers;
 use Illuminate\Support\Facades\Process;
 use InvalidArgumentException;
 use Overthink\DbSnapshot\Contracts\Driver;
+use Overthink\DbSnapshot\Remote\Connection;
+use Overthink\DbSnapshot\Remote\LocalConnection;
 use Overthink\DbSnapshot\Remote\SshConnection;
 use RuntimeException;
 
 /**
- * Shared plumbing for drivers whose source database is reached over SSH:
- * the password is sent on stdin and exported on the server, query output
+ * Shared plumbing for drivers whose source database is reached over SSH, or
+ * directly when the transport is "direct": the password is sent on stdin and
+ * exported where the client tools run, query output
  * is parsed as tab-separated rows, and dumps are gzipped into local files.
  */
 abstract class SshDriver implements Driver
 {
     /**
      * @param  array{host?: ?string, port?: ?int, username?: ?string, password?: ?string, database?: ?string, nice?: ?string}  $remote
-     * @param  array{host?: ?string, user?: ?string, port?: int, key?: ?string, options?: list<string>}  $ssh
+     * @param  array{host?: ?string, user?: ?string, port?: int, key?: ?string, options?: list<string>, transport?: ?string}  $ssh
      */
     public function __construct(
         protected readonly array $ssh,
@@ -86,20 +89,35 @@ abstract class SshDriver implements Driver
      */
     protected function dumpToFile(string $script, string $file): string
     {
-        $nice = (string) ($this->remote['nice'] ?? '');
+        $nice = $this->isDirect() ? '' : (string) ($this->remote['nice'] ?? '');
 
         return $this->connection()->command($this->withPassword(($nice !== '' ? $nice.' ' : '').$script).' | gzip -1')
             .' > '.escapeshellarg($file);
     }
 
-    protected function connection(): SshConnection
+    protected function connection(): Connection
     {
-        return SshConnection::fromConfig($this->ssh);
+        return $this->isDirect() ? new LocalConnection : SshConnection::fromConfig($this->ssh);
+    }
+
+    /**
+     * Whether the client tools run on this machine and reach the database directly, without SSH.
+     */
+    protected function isDirect(): bool
+    {
+        return ($this->ssh['transport'] ?? 'ssh') === 'direct';
     }
 
     protected function host(): string
     {
-        return (string) (($this->remote['host'] ?? null) ?: '127.0.0.1');
+        $host = (string) ($this->remote['host'] ?? '');
+
+        if ($host === '' && $this->isDirect()) {
+            // 127.0.0.1 would be this machine's own database, not the source.
+            throw new InvalidArgumentException('SNAPSHOT_REMOTE_DB_HOST is not set. The direct transport needs the address of the source database.');
+        }
+
+        return $host !== '' ? $host : '127.0.0.1';
     }
 
     protected function port(): int

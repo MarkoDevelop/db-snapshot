@@ -28,7 +28,7 @@ class MysqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelatio
     private const STRIP_GTID_PURGED = "awk '/^SET @@GLOBAL\\.GTID_PURGED/ { skip = 1 } !skip { print } skip && /;[[:space:]]*$/ { skip = 0 }'";
 
     /**
-     * @param  array{host?: ?string, user?: ?string, port?: int, key?: ?string, options?: list<string>}  $ssh
+     * @param  array{host?: ?string, user?: ?string, port?: int, key?: ?string, options?: list<string>, transport?: ?string}  $ssh
      * @param  array{host?: ?string, port?: ?int, username?: ?string, password?: ?string, database?: ?string, nice?: ?string}  $remote
      * @param  list<string>  $dumpOptions
      * @param  bool|'auto'  $skipGtidPurged  add --set-gtid-purged=OFF; "auto" does so unless the server's mysqldump is MariaDB's, which has no such option
@@ -38,6 +38,7 @@ class MysqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelatio
         array $remote,
         protected readonly array $dumpOptions = [],
         protected readonly bool|string $skipGtidPurged = 'auto',
+        protected readonly bool $directCompress = true,
     ) {
         parent::__construct($ssh, $remote);
     }
@@ -388,7 +389,14 @@ class MysqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelatio
      */
     private function remoteConnectionOptions(): array
     {
-        return ['--host='.$this->host(), '--port='.$this->port(), '--user='.$this->username()];
+        return [
+            '--host='.$this->host(), '--port='.$this->port(), '--user='.$this->username(),
+            // Without SSH the rows cross the network as they are. Oracle's clients
+            // deprecate --compress, MariaDB's don't know --compression-algorithms.
+            ...($this->isDirect() && $this->directCompress
+                ? [$this->remoteDumpIsMariaDb() ? '--compress' : '--compression-algorithms=zlib']
+                : []),
+        ];
     }
 
     /**

@@ -107,7 +107,7 @@ class StartCommand extends Command
     }
 
     /**
-     * Asks for missing settings, checks them over SSH, and lets the user fix
+     * Asks for missing settings, checks the connection, and lets the user fix
      * them until the connection works. Settings typed here are saved only
      * once they work (or when the user wants them anyway).
      */
@@ -115,9 +115,13 @@ class StartCommand extends Command
     {
         $values = null;
 
-        if (blank(config('db-snapshot.ssh.host')) || blank(config('db-snapshot.remote.database'))) {
+        $missing = $this->isDirect() ? blank(config('db-snapshot.remote.host')) : blank(config('db-snapshot.ssh.host'));
+
+        if ($missing || blank(config('db-snapshot.remote.database'))) {
             if (! $this->input->isInteractive()) {
-                error('Set SNAPSHOT_SSH_HOST and SNAPSHOT_REMOTE_DB_DATABASE (see the README), or run php artisan snapshot interactively.');
+                error($this->isDirect()
+                    ? 'Set SNAPSHOT_REMOTE_DB_HOST and SNAPSHOT_REMOTE_DB_DATABASE (see the README), or run php artisan snapshot interactively.'
+                    : 'Set SNAPSHOT_SSH_HOST and SNAPSHOT_REMOTE_DB_DATABASE, or SNAPSHOT_TRANSPORT=direct with SNAPSHOT_REMOTE_DB_HOST (see the README), or run php artisan snapshot interactively.');
 
                 return false;
             }
@@ -173,11 +177,34 @@ class StartCommand extends Command
             default: in_array(config('db-snapshot.driver'), $available, true) ? config('db-snapshot.driver') : $available[0],
         );
 
+        $values['SNAPSHOT_TRANSPORT'] = (string) select(
+            label: 'How does this machine reach the database?',
+            options: [
+                'ssh' => 'Over SSH: the client tools run on the database server',
+                'direct' => 'Directly: this machine connects to the database (e.g. over a VPN)',
+            ],
+            default: $this->isDirect() ? 'direct' : 'ssh',
+        );
+        $direct = $values['SNAPSHOT_TRANSPORT'] === 'direct';
+
         $defaults = $manager->driver($values['SNAPSHOT_DRIVER'])->defaults();
         $driverChanged = $values['SNAPSHOT_DRIVER'] !== config('db-snapshot.driver');
 
         foreach (self::SETTINGS as $envKey => [$configKey, $label, $default]) {
+            if ($direct && str_starts_with($configKey, 'ssh.')) {
+                continue;
+            }
+
+            if ($direct && $configKey === 'remote.host') {
+                [$label, $default] = ['Database host, as seen from this machine', ''];
+            }
+
             $current = (string) config("db-snapshot.{$configKey}");
+
+            // A host saved for SSH is seen from the server, so it means nothing here.
+            if ($direct && $configKey === 'remote.host' && ! $this->isDirect()) {
+                $current = '';
+            }
             $default = match ($default) {
                 ':port' => (string) $defaults['port'],
                 ':username' => $defaults['username'],
@@ -192,30 +219,42 @@ class StartCommand extends Command
             $values[$envKey] = text(
                 label: $label,
                 default: $current !== '' ? $current : $default,
-                required: in_array($envKey, ['SNAPSHOT_SSH_HOST', 'SNAPSHOT_REMOTE_DB_DATABASE'], true),
+                required: in_array($envKey, ['SNAPSHOT_SSH_HOST', 'SNAPSHOT_REMOTE_DB_DATABASE'], true) || ($direct && $envKey === 'SNAPSHOT_REMOTE_DB_HOST'),
                 validate: $envKey === 'SNAPSHOT_SSH_KEY' ? $this->validateKeyPath(...) : null,
             );
         }
 
-        $this->warnAboutKeyPermissions($values['SNAPSHOT_SSH_KEY']);
+        $this->warnAboutKeyPermissions($values['SNAPSHOT_SSH_KEY'] ?? '');
 
         // Kept passwords stay out of $values, so saving doesn't copy one from the environment into .env.
         if ((string) config('db-snapshot.remote.password') === '' || ! confirm('Keep the current database password?')) {
             $values['SNAPSHOT_REMOTE_DB_PASSWORD'] = password(
                 label: 'Database password',
-                hint: 'Leave empty to use the client config of the server user (e.g. ~/.my.cnf).',
+                hint: $direct
+                    ? 'Leave empty to use the client config of this machine (e.g. ~/.my.cnf).'
+                    : 'Leave empty to use the client config of the server user (e.g. ~/.my.cnf).',
             );
             config()->set('db-snapshot.remote.password', $values['SNAPSHOT_REMOTE_DB_PASSWORD']);
         }
 
         foreach (self::SETTINGS as $envKey => [$configKey]) {
+            if (! array_key_exists($envKey, $values)) {
+                continue;
+            }
+
             config()->set("db-snapshot.{$configKey}", $configKey === 'ssh.port' || $configKey === 'remote.port' ? (int) $values[$envKey] : $values[$envKey]);
         }
 
         config()->set('db-snapshot.driver', $values['SNAPSHOT_DRIVER']);
+        config()->set('db-snapshot.transport', $values['SNAPSHOT_TRANSPORT']);
         $manager->forgetDrivers();
 
         return $values;
+    }
+
+    private function isDirect(): bool
+    {
+        return strtolower(trim((string) config('db-snapshot.transport'))) === 'direct';
     }
 
     private function validateKeyPath(string $path): ?string
@@ -270,15 +309,18 @@ class StartCommand extends Command
     {
         try {
             $driver = $this->laravel->make(Driver::class);
-            $version = spin(fn (): string => $driver->serverVersion(), 'Connecting over SSH…');
+            $version = spin(fn (): string => $driver->serverVersion(), $this->isDirect() ? 'Connecting…' : 'Connecting over SSH…');
         } catch (Throwable $exception) {
             error($exception->getMessage());
-            warning('Check that the SSH key exists and is readable (chmod 600), that the server accepts it, and the database credentials.');
+            warning($this->isDirect()
+                ? 'Check that this machine can reach the database host and port, that the client tools are installed here, and the database credentials.'
+                : 'Check that the SSH key exists and is readable (chmod 600), that the server accepts it, and the database credentials.');
 
             return false;
         }
 
-        info("Connected: {$driver->name()} {$version} on ".config('db-snapshot.ssh.host').', database '.config('db-snapshot.remote.database').'.');
+        $host = $this->isDirect() ? config('db-snapshot.remote.host') : config('db-snapshot.ssh.host');
+        info("Connected: {$driver->name()} {$version} on {$host}, database ".config('db-snapshot.remote.database').'.');
 
         return true;
     }

@@ -30,6 +30,7 @@ it('checks the connection before saving, and saves typed settings on request whe
 
     $this->artisan('snapshot')
         ->expectsChoice('Database driver', 'mysql', ['mysql' => 'mysql', 'pgsql' => 'pgsql'])
+        ->expectsChoice('How does this machine reach the database?', 'ssh', transportOptions())
         ->expectsQuestion('SSH host', '203.0.113.10')
         ->expectsQuestion('SSH user', 'root')
         ->expectsQuestion('SSH port', '22')
@@ -70,6 +71,7 @@ it('lets the settings be edited until the connection works, then saves them', fu
         ->expectsOutputToContain('Could not resolve hostname')
         ->expectsChoice('The connection failed. What now?', 'edit', ['edit' => 'Edit the settings', 'retry' => 'Try again', 'quit' => 'Quit'])
         ->expectsChoice('Database driver', 'mysql', ['mysql' => 'mysql', 'pgsql' => 'pgsql'])
+        ->expectsChoice('How does this machine reach the database?', 'ssh', transportOptions())
         ->expectsQuestion('SSH host', '203.0.113.10')
         ->expectsQuestion('SSH user', 'deploy')
         ->expectsQuestion('SSH port', '22')
@@ -98,6 +100,7 @@ it('checks the SSH key path while it is typed', function () {
 
     $this->artisan('snapshot')
         ->expectsChoice('Database driver', 'mysql', ['mysql' => 'mysql', 'pgsql' => 'pgsql'])
+        ->expectsChoice('How does this machine reach the database?', 'ssh', transportOptions())
         ->expectsQuestion('SSH host', '203.0.113.10')
         ->expectsQuestion('SSH user', 'root')
         ->expectsQuestion('SSH port', '22')
@@ -173,6 +176,7 @@ it('offers the chosen driver\'s default port and user', function () {
 
     $this->artisan('snapshot')
         ->expectsChoice('Database driver', 'pgsql', ['mysql' => 'mysql', 'pgsql' => 'pgsql'])
+        ->expectsChoice('How does this machine reach the database?', 'ssh', transportOptions())
         ->expectsQuestion('SSH host', '203.0.113.10')
         ->expectsQuestion('SSH user', 'root')
         ->expectsQuestion('SSH port', '22')
@@ -242,6 +246,7 @@ it('replaces the database password, or clears it to use the server user\'s clien
     $this->artisan('snapshot')
         ->expectsChoice('The connection failed. What now?', 'edit', ['edit' => 'Edit the settings', 'retry' => 'Try again', 'quit' => 'Quit'])
         ->expectsChoice('Database driver', 'mysql', ['mysql' => 'mysql', 'pgsql' => 'pgsql'])
+        ->expectsChoice('How does this machine reach the database?', 'ssh', transportOptions())
         ->expectsQuestion('SSH host', '203.0.113.10')
         ->expectsQuestion('SSH user', 'deploy')
         ->expectsQuestion('SSH port', '22')
@@ -257,4 +262,57 @@ it('replaces the database password, or clears it to use the server user\'s clien
         ->assertFailed();
 
     expect(File::get($this->workspace.'/.env'))->toContain("SNAPSHOT_REMOTE_DB_PASSWORD=\n");
+});
+
+/**
+ * @return array<string, string>
+ */
+function transportOptions(): array
+{
+    return [
+        'ssh' => 'Over SSH: the client tools run on the database server',
+        'direct' => 'Directly: this machine connects to the database (e.g. over a VPN)',
+    ];
+}
+
+it('needs no SSH host with the direct transport', function () {
+    Process::fake();
+    config()->set('db-snapshot.transport', 'direct');
+    config()->set('db-snapshot.ssh.host', null);
+    config()->set('db-snapshot.remote.database', null);
+
+    $this->artisan('snapshot', ['--no-interaction' => true])
+        ->expectsOutputToContain('Set SNAPSHOT_REMOTE_DB_HOST and SNAPSHOT_REMOTE_DB_DATABASE')
+        ->doesntExpectOutputToContain('SNAPSHOT_SSH_HOST')
+        ->assertFailed();
+});
+
+it('skips the SSH questions for a direct connection and saves the transport', function () {
+    Process::fake(['*' => Process::result(errorOutput: "Can't connect to MySQL server on '10.11.0.2'", exitCode: 1)]);
+    config()->set('db-snapshot.ssh.host', null);
+    config()->set('db-snapshot.remote.database', null);
+    config()->set('db-snapshot.remote.password', null);
+    app()->useEnvironmentPath($this->workspace);
+    File::put($this->workspace.'/.env', "APP_NAME=App\n");
+
+    $this->artisan('snapshot')
+        ->expectsChoice('Database driver', 'mysql', ['mysql' => 'mysql', 'pgsql' => 'pgsql'])
+        ->expectsChoice('How does this machine reach the database?', 'direct', transportOptions())
+        ->expectsQuestion('Database host, as seen from this machine', '10.11.0.2')
+        ->expectsQuestion('Database port', '3306')
+        ->expectsQuestion('Database user', 'readonly')
+        ->expectsQuestion('Database to snapshot', 'production')
+        ->expectsQuestion('Database password', 'secret')
+        ->expectsOutputToContain('Check that this machine can reach the database host and port')
+        ->expectsChoice('The connection failed. What now?', 'quit', ['edit' => 'Edit the settings', 'retry' => 'Try again', 'quit' => 'Quit'])
+        ->expectsConfirmation("Save these settings to {$this->workspace}/.env anyway?", 'yes')
+        ->assertFailed();
+
+    expect(File::get($this->workspace.'/.env'))
+        ->toContain("SNAPSHOT_TRANSPORT=direct\n")
+        ->toContain("SNAPSHOT_REMOTE_DB_HOST=10.11.0.2\n")
+        ->not->toContain('SNAPSHOT_SSH_HOST');
+
+    Process::assertRan(fn ($process) => str_starts_with(commandLine($process), 'bash -c ') && str_contains(commandLine($process), '--host=10.11.0.2'));
+    Process::assertDidntRun(fn ($process) => str_contains(commandLine($process), "'ssh'"));
 });

@@ -7,7 +7,7 @@ use InvalidArgumentException;
 /**
  * Builds local shell commands that run a script on the remote server.
  */
-final class SshConnection
+final class SshConnection implements Connection
 {
     /**
      * @param  list<string>  $options

@@ -16,6 +16,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Transport
+    |--------------------------------------------------------------------------
+    |
+    | "ssh": the client tools run on the server that hosts the source database.
+    | "direct": they run on this machine and connect to the database itself
+    | (over a VPN, for example), so no SSH host is needed.
+    |
+    */
+    'transport' => env('SNAPSHOT_TRANSPORT', 'ssh'),
+
+    /*
+    |--------------------------------------------------------------------------
     | SSH connection to the server that hosts the source database
     |--------------------------------------------------------------------------
     */
@@ -34,23 +46,26 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Source database, as seen from the SSH server
+    | Source database, as seen from the SSH server (or from this machine
+    | with the direct transport)
     |--------------------------------------------------------------------------
     |
-    | The password is sent over the SSH session's stdin and exported in the
-    | session (MYSQL_PWD for mysql), so it never appears in a command line or
-    | a file on the server. Leave it empty to rely on the server user's own
-    | client config (e.g. ~/.my.cnf). Port and username default per driver.
+    | The password is sent over stdin and exported for the client tools
+    | (MYSQL_PWD for mysql, PGPASSWORD for pgsql), so it never appears in a
+    | command line or a file. Leave it empty to rely on the client config of
+    | the user running them (e.g. ~/.my.cnf). Port and username default per driver.
     |
     */
     'remote' => [
-        'host' => env('SNAPSHOT_REMOTE_DB_HOST', '127.0.0.1'),
+        // Defaults to 127.0.0.1 over SSH. Required with the direct transport.
+        'host' => env('SNAPSHOT_REMOTE_DB_HOST'),
         'port' => env('SNAPSHOT_REMOTE_DB_PORT'),
         'username' => env('SNAPSHOT_REMOTE_DB_USERNAME'),
         'password' => env('SNAPSHOT_REMOTE_DB_PASSWORD'),
         'database' => env('SNAPSHOT_REMOTE_DB_DATABASE'),
 
         // Prepended to the dump command on the server to keep the load off production.
+        // Not used with the direct transport, where the dump client runs on this machine.
         'nice' => env('SNAPSHOT_REMOTE_NICE', 'nice -n 19 ionice -c3'),
     ],
 
@@ -75,6 +90,11 @@ return [
             // imported table by table. "auto" adds it unless the server's
             // mysqldump is MariaDB's, which doesn't know the option.
             'skip_gtid_purged' => 'auto',
+
+            // With the direct transport, compress the client protocol, since rows
+            // no longer cross the network inside SSH (--compression-algorithms=zlib
+            // for MySQL clients, --compress for MariaDB's).
+            'direct_compress' => true,
         ],
 
         'pgsql' => [

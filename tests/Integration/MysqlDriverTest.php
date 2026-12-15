@@ -3,6 +3,7 @@
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Process;
 use Overthink\DbSnapshot\Analysis\Analyzer;
+use Overthink\DbSnapshot\DriverManager;
 use Overthink\DbSnapshot\Profile\Profile;
 use Overthink\DbSnapshot\Profile\TableMode;
 use Overthink\DbSnapshot\Profile\TableRule;
@@ -135,6 +136,23 @@ it('keeps quotes, newlines and binary data intact in tables it does not anonymiz
     expect(myExec($this->my, 'snapshot_target', "SELECT HEX(notes) FROM orders WHERE number = 'SO-0001'"))->toBe(strtoupper(bin2hex("Leave at the \"door\"\nthanks")))
         ->and(myExec($this->my, 'snapshot_target', 'SELECT name FROM users WHERE id = 2'))->toBe("Bor O'Hara")
         ->and(myExec($this->my, 'snapshot_target', 'SELECT HEX(avatar) FROM users WHERE id = 1'))->toBe('00FF10');
+});
+
+it('pulls without SSH over the direct transport', function () {
+    // No SSH host at all, and an ssh stub that fails: direct mode must not touch it.
+    File::put($this->workspace.'/bin/ssh', "#!/bin/bash\nexit 99\n");
+    config()->set('db-snapshot.transport', 'direct');
+    config()->set('db-snapshot.ssh', ['host' => null]);
+    app(DriverManager::class)->forgetDrivers();
+
+    $snapshot = app(Puller::class)->pull(new Profile('default', TableMode::Full, [
+        'users' => TableRule::fromArray(['mode' => 'full', 'anonymize' => ['email' => 'email']]),
+    ]), 2);
+    app(Restorer::class)->restore($snapshot, [...$this->my, 'driver' => 'mysql', 'database' => 'snapshot_target'], 2);
+
+    expect(myExec($this->my, 'snapshot_target', 'SELECT COUNT(*) FROM users'))->toBe('2')
+        ->and(myExec($this->my, 'snapshot_target', 'SELECT email FROM users WHERE id = 2'))->toMatch('/^user_[0-9a-f]{12}@example\.test$/')
+        ->and(myExec($this->my, 'snapshot_target', 'SELECT COUNT(*) FROM orders'))->toBe('2');
 });
 
 it('follows foreign keys and guessed relations, also while anonymizing', function () {
