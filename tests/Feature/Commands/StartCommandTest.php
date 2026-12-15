@@ -282,7 +282,7 @@ it('needs no SSH host with the direct transport', function () {
     config()->set('db-snapshot.remote.database', null);
 
     $this->artisan('snapshot', ['--no-interaction' => true])
-        ->expectsOutputToContain('Set SNAPSHOT_REMOTE_DB_DATABASE')
+        ->expectsOutputToContain('Set SNAPSHOT_REMOTE_DB_HOST and SNAPSHOT_REMOTE_DB_DATABASE')
         ->doesntExpectOutputToContain('SNAPSHOT_SSH_HOST')
         ->assertFailed();
 });

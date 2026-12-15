@@ -455,7 +455,8 @@ class PgsqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelatio
      */
     private function remoteConnectionOptions(): array
     {
-        return ['--host='.$this->host(), '--port='.$this->port(), '--username='.$this->username(), '--dbname='.$this->database()];
+        // --no-password: fail instead of prompting on a terminal when no password is set.
+        return ['--host='.$this->host(), '--port='.$this->port(), '--username='.$this->username(), '--dbname='.$this->database(), '--no-password'];
     }
 
     /**

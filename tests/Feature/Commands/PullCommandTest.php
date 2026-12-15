@@ -155,6 +155,6 @@ it('runs the client tools on this machine with the direct transport', function (
 
     Process::assertRan(fn ($process) => str_contains(commandLine($process), 'mysqldump') && str_contains(commandLine($process), "'--host=10.11.0.2'"));
     Process::assertDidntRun(fn ($process) => str_starts_with(commandLine($process), "'ssh'"));
-    Process::assertRan(fn ($process) => str_contains(commandLine($process), "'--compress'"));
+    Process::assertRan(fn ($process) => str_contains(commandLine($process), "'--compression-algorithms=zlib'"));
     Process::assertDidntRun(fn ($process) => str_contains(commandLine($process), 'nice -n 19'));
 });

@@ -38,6 +38,7 @@ class MysqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelatio
         array $remote,
         protected readonly array $dumpOptions = [],
         protected readonly bool|string $skipGtidPurged = 'auto',
+        protected readonly bool $directCompress = true,
     ) {
         parent::__construct($ssh, $remote);
     }
@@ -386,8 +387,11 @@ class MysqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelatio
     {
         return [
             '--host='.$this->host(), '--port='.$this->port(), '--user='.$this->username(),
-            // Without SSH the rows cross the network as they are.
-            ...($this->isDirect() ? ['--compress'] : []),
+            // Without SSH the rows cross the network as they are. Oracle's clients
+            // deprecate --compress, MariaDB's don't know --compression-algorithms.
+            ...($this->isDirect() && $this->directCompress
+                ? [$this->remoteDumpIsMariaDb() ? '--compress' : '--compression-algorithms=zlib']
+                : []),
         ];
     }
 

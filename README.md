@@ -4,7 +4,7 @@
 [![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/MarkoDevelop/db-snapshot/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/MarkoDevelop/db-snapshot/actions?query=workflow%3Arun-tests+branch%3Amain)
 [![Total Downloads](https://img.shields.io/packagist/dt/overthink/db-snapshot.svg?style=flat-square)](https://packagist.org/packages/overthink/db-snapshot)
 
-Pull a filtered copy of a remote database (MySQL, MariaDB and PostgreSQL built in, others via drivers) over SSH and restore it into your local one. Pick the tables you need, keep only the last few months of the big history tables, and store that choice in a profile your team commits.
+Pull a filtered copy of a remote database (MySQL, MariaDB and PostgreSQL built in, others via drivers) over SSH, or directly when you can reach it, and restore it into your local one. Pick the tables you need, keep only the last few months of the big history tables, and store that choice in a profile your team commits.
 
 ```bash
 composer require --dev overthink/db-snapshot
@@ -21,7 +21,7 @@ The individual steps are commands too:
 php artisan snapshot             # guided: setup → analyze → configure → pull → restore
 php artisan snapshot:analyze     # sizes, rows, date columns and relations of every remote table → database/snapshot-analysis.json
 php artisan snapshot:configure   # choose what to copy (searchable TUI), saved as a profile
-php artisan snapshot:pull        # stream per-table gzipped dumps over SSH, in parallel
+php artisan snapshot:pull        # stream per-table gzipped dumps, in parallel
 php artisan snapshot:restore     # drop + recreate the local DB from the latest snapshot
 php artisan snapshot:refresh     # later on: refresh a whole profile, or just some tables
 php artisan snapshot:refresh-table orders users   # pull + replace only these tables
@@ -354,12 +354,13 @@ Snapshots record the driver that pulled them, and `snapshot:restore` always uses
 Implement `Overthink\DbSnapshot\Contracts\Driver`. Extending `Overthink\DbSnapshot\Drivers\SshDriver` gives you the SSH plumbing: the password sent over stdin, running a query and parsing tab-separated rows, and gzipping a remote dump into a local file. Then register it in a service provider:
 
 ```php
+use Overthink\DbSnapshot\DriverManager;
 use Overthink\DbSnapshot\Facades\DbSnapshot;
 
 public function boot(): void
 {
     DbSnapshot::extend('sqlsrv', fn ($app) => new SqlServerDriver(
-        config('db-snapshot.ssh'),
+        $app->make(DriverManager::class)->connectionConfig(),   // SSH settings plus the transport
         config('db-snapshot.remote'),
     ));
 }
@@ -377,7 +378,8 @@ When this machine can reach the database itself (over a VPN or a private network
 
 ```dotenv
 SNAPSHOT_TRANSPORT=direct
-SNAPSHOT_REMOTE_DB_HOST=10.11.0.2     # the database as this machine sees it
+SNAPSHOT_REMOTE_DB_HOST=10.11.0.2     # the database as this machine sees it (required)
+SNAPSHOT_REMOTE_DB_PORT=3306
 SNAPSHOT_REMOTE_DB_USERNAME=readonly
 SNAPSHOT_REMOTE_DB_PASSWORD=
 SNAPSHOT_REMOTE_DB_DATABASE=production
@@ -385,10 +387,11 @@ SNAPSHOT_REMOTE_DB_DATABASE=production
 
 The `SNAPSHOT_SSH_*` settings are then ignored, and `php artisan snapshot` doesn't ask for them.
 
-- Everything the server ran now runs here, so this machine needs `bash`, `gzip` and the dump tools too (`mysqldump`, or `pg_dump` and `psql`). Use a dump tool at least as new as the server.
-- The mysql driver checks whether the *local* `mysqldump` is MariaDB's (for the GTID option), since that's the one that runs.
+- Everything the server ran now runs here, so this machine (or the container artisan runs in) needs `bash`, `gzip` and the dump tools too (`mysqldump`, or `pg_dump` and `psql`). Use a dump tool at least as new as the server, and from the same family: Oracle's `mysqldump` against a MariaDB server (or the other way round) tends to fail.
+- The mysql driver checks whether the *local* `mysqldump` is MariaDB's (for the GTID and compression options), since that's the one that runs. If `mysqldump` is missing, the first pull fails.
+- This machine's client config and environment apply now: a password in `~/.my.cnf` beats `SNAPSHOT_REMOTE_DB_PASSWORD` for mysql, and `PGPASSWORD`, `PGSSLMODE` and the like are picked up by pgsql when no password is set.
 - `SNAPSHOT_REMOTE_NICE` isn't used: `nice` would only slow down the local client, not the server.
-- Rows cross the network without SSH's encryption or compression. The mysql driver adds `--compress`. Use a VPN or TLS for the connection itself, and a read-only database user.
+- Rows cross the network without SSH's encryption or compression. The mysql driver compresses the protocol (`--compression-algorithms=zlib`, or `--compress` for MariaDB clients; turn it off with `drivers.mysql.direct_compress`). Use a VPN or TLS for the connection itself, and a read-only database user.
 - Anonymizing still happens in the `SELECT` on the server, so personal data never reaches this machine's disk. The database user can still read it, though.
 
 ## Running in Docker

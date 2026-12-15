@@ -115,11 +115,13 @@ class StartCommand extends Command
     {
         $values = null;
 
-        if ((! $this->isDirect() && blank(config('db-snapshot.ssh.host'))) || blank(config('db-snapshot.remote.database'))) {
+        $missing = $this->isDirect() ? blank(config('db-snapshot.remote.host')) : blank(config('db-snapshot.ssh.host'));
+
+        if ($missing || blank(config('db-snapshot.remote.database'))) {
             if (! $this->input->isInteractive()) {
                 error($this->isDirect()
-                    ? 'Set SNAPSHOT_REMOTE_DB_DATABASE (see the README), or run php artisan snapshot interactively.'
-                    : 'Set SNAPSHOT_SSH_HOST and SNAPSHOT_REMOTE_DB_DATABASE (see the README), or run php artisan snapshot interactively.');
+                    ? 'Set SNAPSHOT_REMOTE_DB_HOST and SNAPSHOT_REMOTE_DB_DATABASE (see the README), or run php artisan snapshot interactively.'
+                    : 'Set SNAPSHOT_SSH_HOST and SNAPSHOT_REMOTE_DB_DATABASE, or SNAPSHOT_TRANSPORT=direct with SNAPSHOT_REMOTE_DB_HOST (see the README), or run php artisan snapshot interactively.');
 
                 return false;
             }
@@ -198,6 +200,11 @@ class StartCommand extends Command
             }
 
             $current = (string) config("db-snapshot.{$configKey}");
+
+            // A host saved for SSH is seen from the server, so it means nothing here.
+            if ($direct && $configKey === 'remote.host' && ! $this->isDirect()) {
+                $current = '';
+            }
             $default = match ($default) {
                 ':port' => (string) $defaults['port'],
                 ':username' => $defaults['username'],
@@ -212,7 +219,7 @@ class StartCommand extends Command
             $values[$envKey] = text(
                 label: $label,
                 default: $current !== '' ? $current : $default,
-                required: in_array($envKey, ['SNAPSHOT_SSH_HOST', 'SNAPSHOT_REMOTE_DB_HOST', 'SNAPSHOT_REMOTE_DB_DATABASE'], true),
+                required: in_array($envKey, ['SNAPSHOT_SSH_HOST', 'SNAPSHOT_REMOTE_DB_DATABASE'], true) || ($direct && $envKey === 'SNAPSHOT_REMOTE_DB_HOST'),
                 validate: $envKey === 'SNAPSHOT_SSH_KEY' ? $this->validateKeyPath(...) : null,
             );
         }
@@ -247,7 +254,7 @@ class StartCommand extends Command
 
     private function isDirect(): bool
     {
-        return config('db-snapshot.transport', 'ssh') === 'direct';
+        return strtolower(trim((string) config('db-snapshot.transport'))) === 'direct';
     }
 
     private function validateKeyPath(string $path): ?string

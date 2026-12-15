@@ -3,6 +3,7 @@
 namespace Overthink\DbSnapshot;
 
 use Illuminate\Support\Manager;
+use InvalidArgumentException;
 use Overthink\DbSnapshot\Contracts\Driver;
 use Overthink\DbSnapshot\Drivers\MysqlDriver;
 use Overthink\DbSnapshot\Drivers\PgsqlDriver;
@@ -30,13 +31,21 @@ class DriverManager extends Manager
     }
 
     /**
-     * The SSH settings plus the transport, which decides whether SSH is used at all.
+     * The SSH settings plus the transport, which decides whether SSH is used at
+     * all. Pass this to a custom driver extending SshDriver.
      *
      * @return array<string, mixed>
      */
-    protected function connectionConfig(): array
+    public function connectionConfig(): array
     {
-        return [...$this->config->get('db-snapshot.ssh', []), 'transport' => $this->config->get('db-snapshot.transport', 'ssh')];
+        $transport = strtolower(trim((string) ($this->config->get('db-snapshot.transport') ?? '')));
+        $transport = $transport === '' ? 'ssh' : $transport;
+
+        if (! in_array($transport, ['ssh', 'direct'], true)) {
+            throw new InvalidArgumentException("SNAPSHOT_TRANSPORT must be ssh or direct, got [{$transport}].");
+        }
+
+        return [...$this->config->get('db-snapshot.ssh', []), 'transport' => $transport];
     }
 
     protected function createMysqlDriver(): MysqlDriver
@@ -46,6 +55,7 @@ class DriverManager extends Manager
             $this->config->get('db-snapshot.remote', []),
             $this->config->get('db-snapshot.drivers.mysql.dump_options', []),
             $this->config->get('db-snapshot.drivers.mysql.skip_gtid_purged', 'auto'),
+            (bool) $this->config->get('db-snapshot.drivers.mysql.direct_compress', true),
         );
     }
 

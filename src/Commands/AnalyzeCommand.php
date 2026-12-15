@@ -29,7 +29,7 @@ class AnalyzeCommand extends Command
         try {
             $analysis = spin(
                 fn (): Analysis => $analyzer->analyze((int) config('db-snapshot.large_table_mb')),
-                'Analyzing the remote database over SSH…',
+                'Analyzing the remote database…',
             );
         } catch (Throwable $exception) {
             error($exception->getMessage());

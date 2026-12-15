@@ -12,8 +12,8 @@ use RuntimeException;
 
 /**
  * Shared plumbing for drivers whose source database is reached over SSH, or
- * directly when the transport is "direct":
- * the password is sent on stdin and exported on the server, query output
+ * directly when the transport is "direct": the password is sent on stdin and
+ * exported where the client tools run, query output
  * is parsed as tab-separated rows, and dumps are gzipped into local files.
  */
 abstract class SshDriver implements Driver
@@ -110,7 +110,14 @@ abstract class SshDriver implements Driver
 
     protected function host(): string
     {
-        return (string) (($this->remote['host'] ?? null) ?: '127.0.0.1');
+        $host = (string) ($this->remote['host'] ?? '');
+
+        if ($host === '' && $this->isDirect()) {
+            // 127.0.0.1 would be this machine's own database, not the source.
+            throw new InvalidArgumentException('SNAPSHOT_REMOTE_DB_HOST is not set. The direct transport needs the address of the source database.');
+        }
+
+        return $host !== '' ? $host : '127.0.0.1';
     }
 
     protected function port(): int
