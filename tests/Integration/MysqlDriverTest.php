@@ -63,7 +63,7 @@ beforeEach(function () {
         CREATE TRIGGER users_count BEFORE INSERT ON users FOR EACH ROW SET NEW.updated_count = NEW.updated_count + 1;
 
         INSERT INTO users (email, name, phone, nickname, avatar) VALUES
-            ('ana@example.com', 'Ana Novak', '+386 40 123 456', NULL, 0x00FF10),
+            ('ana@example.com', '', '+386 40 123 456', NULL, 0x00FF10),
             ('bor@example.com', 'Bor O''Hara', '+386 41 999 000', 'bor', NULL);
         INSERT INTO orders (number, user_id, notes, created_at) VALUES
             ('SO-0001', 1, 'Leave at the "door"\nthanks', NOW() - INTERVAL 2 YEAR),
@@ -114,10 +114,10 @@ it('replaces personal data on the server and restores everything else exactly', 
 
     expect($warnings)->toBe([])
         ->and(myExec($this->my, 'snapshot_target', "SELECT CONCAT_WS('|', id, email, name, phone, IFNULL(nickname, 'NULL'), IFNULL(HEX(avatar), 'NULL'), email_domain, updated_count) FROM users ORDER BY id"))
-        ->toMatch('/^1\|user_[0-9a-f]{12}@example\.test\|User 1 [0-9a-f]{12}\|\|NULL\|00FF10\|example\.test\|1\n2\|user_[0-9a-f]{12}@example\.test\|User 2 [0-9a-f]{12}\|\|Nick [0-9a-f]{3}\|NULL\|example\.test\|1$/')
+        ->toMatch('/^1\|user_[0-9a-f]{12}@example\.test\|\|\|NULL\|00FF10\|example\.test\|1\n2\|user_[0-9a-f]{12}@example\.test\|User 2 [0-9a-f]{12}\|\|Nick [0-9a-f]{3}\|NULL\|example\.test\|1$/')
         ->and(myExec($this->my, 'snapshot_target', "SELECT CONCAT_WS('|', number, user_id, IFNULL(notes, 'NULL')) FROM orders"))->toBe('SO-0002|2|NULL')
         ->and($dumps)->not->toContain('ana@example.com')
-        ->and($dumps)->not->toContain('Novak')
+        ->and($dumps)->not->toContain('Hara')
         ->and($dumps)->not->toContain('+386')
         ->and($dumps)->not->toContain('door')
         ->and(myExec($this->my, 'snapshot_target', "SELECT COUNT(*) FROM information_schema.TRIGGERS WHERE TRIGGER_SCHEMA = 'snapshot_target'"))->toBe('1')

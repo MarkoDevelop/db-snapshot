@@ -50,6 +50,10 @@ final class Puller
      */
     public function pull(Profile $profile, int $parallel, ?Closure $onFinished = null, ?Closure $onTick = null, bool $partial = false, bool $addon = false, ?array $only = null): Snapshot
     {
+        if ($profile->requireAnonymize && ! $this->anonymize) {
+            throw new RuntimeException("Profile [{$profile->name}] requires anonymizing, but it is off. Set SNAPSHOT_ANONYMIZE=true.");
+        }
+
         $partial = $partial || $addon || $only !== null;
         $this->columns = null;
         $now = CarbonImmutable::now();

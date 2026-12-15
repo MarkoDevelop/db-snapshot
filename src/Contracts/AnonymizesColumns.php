@@ -19,7 +19,8 @@ interface AnonymizesColumns
     public function columns(): array;
 
     /**
-     * SQL expression producing the anonymized value of $column (NULL stays NULL).
+     * SQL expression producing the anonymized value of $column. NULL stays NULL, and
+     * an empty string stays empty for the email, hash and template strategies.
      *
      * @param  ?string  $primaryKey  the single-column primary key, for {id} in templates
      */

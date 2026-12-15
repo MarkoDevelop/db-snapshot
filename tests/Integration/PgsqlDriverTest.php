@@ -144,7 +144,7 @@ it('refreshes one table that other tables point at', function () {
 
 it('replaces personal data on the server and keeps it consistent', function () {
     pgExec($this->pg, 'snapshot_source', "ALTER TABLE users ADD COLUMN name text, ADD COLUMN phone text NOT NULL DEFAULT '', ADD COLUMN nickname varchar(8);");
-    pgExec($this->pg, 'snapshot_source', "UPDATE users SET name = 'Ana Novak', phone = '+386 40 123 456' WHERE id = 1; UPDATE users SET name = 'Bor O''Hara', phone = '+386 41 999 000', nickname = 'bor' WHERE id = 2;");
+    pgExec($this->pg, 'snapshot_source', "UPDATE users SET name = '', phone = '+386 40 123 456' WHERE id = 1; UPDATE users SET name = 'Bor O''Hara', phone = '+386 41 999 000', nickname = 'bor' WHERE id = 2;");
     config()->set('db-snapshot.anonymize.salt', 'pepper');
 
     $snapshot = app(Puller::class)->pull(new Profile('default', TableMode::Full, [
@@ -160,9 +160,9 @@ it('replaces personal data on the server and keeps it consistent', function () {
     $rows = pgExec($this->pg, 'snapshot_target', "SELECT id || '|' || email || '|' || name || '|' || phone || '|' || COALESCE(nickname, 'NULL') FROM users ORDER BY id");
     $gzipped = gzdecode(File::get($snapshot->path.'/tables/users.sql.gz'));
 
-    expect($rows)->toMatch('/^1\|user_[0-9a-f]{12}@example\.test\|User 1 [0-9a-f]{12}\|\|NULL\n2\|user_[0-9a-f]{12}@example\.test\|User 2 [0-9a-f]{12}\|\|Nick [0-9a-f]{3}$/')
+    expect($rows)->toMatch('/^1\|user_[0-9a-f]{12}@example\.test\|\|\|NULL\n2\|user_[0-9a-f]{12}@example\.test\|User 2 [0-9a-f]{12}\|\|Nick [0-9a-f]{3}$/')
         ->and($gzipped)->not->toContain('Ana@example.test')
-        ->and($gzipped)->not->toContain('Novak')
+        ->and($gzipped)->not->toContain('Hara')
         ->and($gzipped)->not->toContain('+386')
         ->and(pgExec($this->pg, 'snapshot_target', 'SELECT count(*) FROM orders o JOIN users u ON u.id = o.user_id'))->toBe('3');
 

@@ -15,12 +15,14 @@ final class Profile
     /**
      * @param  array<string, TableRule>  $tables
      * @param  list<string>  $notPersonal  table.column entries that look personal but were judged fine to copy
+     * @param  bool  $requireAnonymize  refuse to pull while anonymizing is off, instead of copying the tables as they are
      */
     public function __construct(
         public readonly string $name,
         public readonly TableMode $defaultMode = TableMode::Full,
         public readonly array $tables = [],
         public readonly array $notPersonal = [],
+        public readonly bool $requireAnonymize = false,
     ) {
         foreach ($notPersonal as $column) {
             if (! preg_match('/^[A-Za-z0-9_$-]+\.[A-Za-z0-9_]+$/', $column)) {
@@ -181,7 +183,13 @@ final class Profile
                 $tables[$table] = TableRule::fromArray($rule);
             }
 
-            return new self($name, TableMode::from($data['default_mode'] ?? 'full'), $tables, array_values($data['not_personal'] ?? []));
+            return new self(
+                $name,
+                TableMode::from($data['default_mode'] ?? 'full'),
+                $tables,
+                array_values($data['not_personal'] ?? []),
+                (bool) ($data['require_anonymize'] ?? false),
+            );
         } catch (InvalidArgumentException $exception) {
             throw new RuntimeException("{$path}: ".$exception->getMessage(), previous: $exception);
         }
@@ -199,6 +207,7 @@ final class Profile
         File::ensureDirectoryExists($directory);
         File::put($path, json_encode([
             'default_mode' => $this->defaultMode->value,
+            ...($this->requireAnonymize ? ['require_anonymize' => true] : []),
             ...($notPersonal === [] ? [] : ['not_personal' => $notPersonal]),
             'tables' => (object) array_map(fn (TableRule $rule): array => $rule->toArray(), $tables),
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES)."\n");

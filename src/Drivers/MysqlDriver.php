@@ -181,7 +181,11 @@ class MysqlDriver extends SshDriver implements AnonymizesColumns, FollowsRelatio
             $expression = "LEFT({$expression}, {$column->maxLength})";
         }
 
-        return $rule->strategy === AnonymizeStrategy::Null ? $expression : "IF({$value} IS NULL, NULL, {$expression})";
+        return match ($rule->strategy) {
+            AnonymizeStrategy::Null => $expression,
+            AnonymizeStrategy::Email, AnonymizeStrategy::Hash, AnonymizeStrategy::Template => "IF({$value} IS NULL, NULL, IF({$value} = '', '', {$expression}))",
+            default => "IF({$value} IS NULL, NULL, {$expression})",
+        };
     }
 
     public function dumpAnonymizedTableCommand(string $table, ?string $where, string $file, array $columns, array $expressions): string

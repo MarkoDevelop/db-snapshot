@@ -98,7 +98,11 @@ it('builds replacement expressions in PostgreSQL syntax', function () {
     $email = new ColumnInfo('email', 'citext', ColumnInfo::TEXT);
 
     expect(pgsqlDriver()->anonymizedExpression($email, new ColumnRule(AnonymizeStrategy::Email), "pe'pper", 'id'))
-        ->toBe("CASE WHEN \"email\" IS NULL THEN NULL ELSE 'user_' || left(encode(sha256(convert_to('pe''pper' || \"email\"::text, 'UTF8')), 'hex'), 12) || '@example.test' END");
+        ->toBe("CASE WHEN \"email\" IS NULL THEN NULL WHEN \"email\"::text = '' THEN '' ELSE 'user_' || left(encode(sha256(convert_to('pe''pper' || \"email\"::text, 'UTF8')), 'hex'), 12) || '@example.test' END")
+        ->and(pgsqlDriver()->anonymizedExpression($email, new ColumnRule(AnonymizeStrategy::Template, 'User {id}'), 'pepper', 'id'))
+        ->toBe("CASE WHEN \"email\" IS NULL THEN NULL WHEN \"email\"::text = '' THEN '' ELSE 'User ' || \"id\"::text END")
+        ->and(pgsqlDriver()->anonymizedExpression($email, new ColumnRule(AnonymizeStrategy::Fixed, 'x'), 'pepper', 'id'))
+        ->toBe("CASE WHEN \"email\" IS NULL THEN NULL ELSE 'x' END");
 });
 
 it('copies anonymized tables with an explicit column list', function () {

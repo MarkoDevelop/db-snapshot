@@ -46,6 +46,15 @@ it('remembers columns marked as not personal', function () {
     expect(Profile::load($this->workspace.'/profiles', 'default')->notPersonal)->toBe(['companies.email', 'products.name']);
 });
 
+it('remembers that a profile requires anonymizing', function () {
+    (new Profile('amp', requireAnonymize: true))->save($this->workspace.'/profiles');
+    (new Profile('default'))->save($this->workspace.'/profiles');
+
+    expect(Profile::load($this->workspace.'/profiles', 'amp')->requireAnonymize)->toBeTrue()
+        ->and(Profile::load($this->workspace.'/profiles', 'default')->requireAnonymize)->toBeFalse()
+        ->and(File::get($this->workspace.'/profiles/default.json'))->not->toContain('require_anonymize');
+});
+
 it('lists personal looking columns the profile has not decided on', function () {
     $analysis = new Analysis('production', now()->toImmutable(), [
         'orders' => new TableInfo('orders', false, 1, 1, 0, personalData: [
