@@ -200,6 +200,17 @@ it('ignores anonymize rules when anonymization is off', function () {
     expect($snapshot->manifest['tables']['orders'])->not->toHaveKey('anonymized');
 });
 
+it('refuses to pull a profile that requires anonymizing while it is off', function () {
+    fakeRemoteWithColumns();
+    config()->set('db-snapshot.anonymize.enabled', false);
+    $profile = anonymizingProfile(['customer_email' => 'email']);
+
+    expect(fn () => app(Puller::class)->pull(new Profile('amp', $profile->defaultMode, $profile->tables, requireAnonymize: true), 1))
+        ->toThrow(RuntimeException::class, 'Profile [amp] requires anonymizing, but it is off. Set SNAPSHOT_ANONYMIZE=true.');
+
+    Process::assertNotRan(fn ($process) => str_contains(commandLine($process), '.sql.gz'));
+});
+
 it('dumps post-data per table for add-ons, so merges can move it with its table', function () {
     Process::fake();
     DbSnapshot::extend('fake', fn () => new class extends FakeDriver

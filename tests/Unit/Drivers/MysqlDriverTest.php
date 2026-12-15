@@ -146,6 +146,10 @@ it('builds salted, NULL- and empty-keeping, length-limited replacement expressio
         ->toBe("IF(`email` IS NULL, NULL, IF(`email` = '', '', LEFT(CONCAT('user_', LEFT(SHA2(CONCAT('pepper', `email`), 256), 12), '@example.test'), 50)))")
         ->and(mysqlForAnonymizing()->anonymizedExpression($email, new ColumnRule(AnonymizeStrategy::Template, "O'Hara {id}"), 'pepper', 'id'))
         ->toBe("IF(`email` IS NULL, NULL, IF(`email` = '', '', LEFT(CONCAT('O\\'Hara ', CAST(`id` AS CHAR)), 50)))")
+        ->and(mysqlForAnonymizing()->anonymizedExpression($email, new ColumnRule(AnonymizeStrategy::Hash), 'pepper', 'id'))
+        ->toBe("IF(`email` IS NULL, NULL, IF(`email` = '', '', LEFT(LEFT(SHA2(CONCAT('pepper', `email`), 256), 12), 50)))")
+        ->and(mysqlForAnonymizing()->anonymizedExpression($email, new ColumnRule(AnonymizeStrategy::Empty), 'pepper', 'id'))
+        ->toBe("IF(`email` IS NULL, NULL, LEFT('', 50))")
         ->and(mysqlForAnonymizing()->anonymizedExpression($email, new ColumnRule(AnonymizeStrategy::Fixed, 'x'), 'pepper', 'id'))
         ->toBe("IF(`email` IS NULL, NULL, LEFT('x', 50))")
         ->and(mysqlForAnonymizing()->anonymizedExpression($email, new ColumnRule(AnonymizeStrategy::Null), 'pepper', 'id'))->toBe('NULL');

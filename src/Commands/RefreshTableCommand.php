@@ -304,7 +304,7 @@ class RefreshTableCommand extends Command
 
         try {
             // The whole profile goes along, so followers see their parents' rules.
-            $pulled = new Profile($save ?? 'refresh', $profile->defaultMode, [...$profile->tables, ...$rules]);
+            $pulled = new Profile($save ?? 'refresh', $profile->defaultMode, [...$profile->tables, ...$rules], requireAnonymize: $profile->requireAnonymize);
             $this->warnAboutEmptyFollowers($pulled, array_keys($rules));
 
             $snapshot = $puller->pull(

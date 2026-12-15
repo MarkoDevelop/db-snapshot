@@ -206,8 +206,9 @@ With it on, columns can be replaced while the dump runs on the server, so real n
 | `fixed` | the same value for every row, e.g. one known password hash so everyone can log in |
 | `null` / `empty` | `NULL` / `''` |
 
-- `email`, `hash` and `template` leave empty strings empty, so code that checks whether a column is filled in behaves the same as on the server.
+- `email`, `hash` and `template` leave empty strings empty, so code that checks whether a column is filled in behaves the same as on the server. With MySQL's PAD SPACE collations, whitespace-only values count as empty too.
 - `{hash}` is a salted SHA-256 of the original value, so the same email becomes the same fake in every row and table: joins, duplicates and unique indexes keep working.
+- Add `"require_anonymize": true` to a profile that must never be pulled as it is: with anonymizing off, `snapshot:pull` then stops instead of copying the tables unchanged.
 - Set `SNAPSHOT_ANONYMIZE_SALT` to get the same fakes in every snapshot. Without it, a random salt is used per pull.
 - Results are cut to the column's length.
 - `email`, `hash`, `template` and `empty` need text columns. Other columns can use `null` (if nullable) or `fixed`.

@@ -79,7 +79,7 @@ class ConfigureCommand extends Command
             }
         }
 
-        $existing = new Profile($profileName, $defaultMode, $loaded->tables ?? [], $loaded->notPersonal ?? []);
+        $existing = new Profile($profileName, $defaultMode, $loaded->tables ?? [], $loaded->notPersonal ?? [], $loaded->requireAnonymize ?? false);
 
         if ($copyFrom !== null) {
             note("Starting from a copy of [{$copyFrom}]; it stays as it is.");
@@ -151,7 +151,7 @@ class ConfigureCommand extends Command
             ? $this->askAnonymize($analysis, $existing->defaultMode, $newRules, $rules, $notPersonal)
             : $this->keepAnonymize($existing->defaultMode, $newRules, $rules);
 
-        $this->summary($analysis, new Profile($profileName, $existing->defaultMode, $newRules, $notPersonal));
+        $this->summary($analysis, new Profile($profileName, $existing->defaultMode, $newRules, $notPersonal, $existing->requireAnonymize));
 
         if (! confirm("Save profile [{$profileName}]?")) {
             info('Nothing changed.');
@@ -159,7 +159,7 @@ class ConfigureCommand extends Command
             return self::FAILURE;
         }
 
-        $profile = new Profile($profileName, $existing->defaultMode, $newRules, $notPersonal);
+        $profile = new Profile($profileName, $existing->defaultMode, $newRules, $notPersonal, $existing->requireAnonymize);
         info('Saved '.$profile->save($profileDirectory).". Pull it with: php artisan snapshot:pull --profile={$profileName}");
 
         $this->offerIndexMigration($profile, $analysis);
